@@ -97,7 +97,9 @@
 
   form.convidado { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
   .resumo2 { grid-template-columns: 1fr 1fr; }
-  li.conv { grid-template-columns: 28px 1fr auto; }
+  li.conv { grid-template-columns: 28px 1fr auto auto; }
+  a.botao { display: inline-block; text-decoration: none; border-radius: 10px; padding: 10px 14px; font-weight: 600; background: var(--rosa-claro); color: var(--rosa); }
+  .acoes a.botao:hover { background: #ffdeeb; }
   li.conv.presente { background: #ebfbee; border-radius: 8px; }
   li.conv.presente .nome small { color: var(--verde); }
   .dica { font-size: .8rem; color: var(--cinza); margin: 6px 0 0; }
@@ -152,7 +154,7 @@
   @media print {
     #abertura { display: none !important; }
     body { background: #fff; }
-    form.novo, form.convidado, .abas, .filtros, .acoes, .apagar, .dica, footer { display: none !important; }
+    form.novo, form.convidado, .abas, .filtros, .acoes, .apagar, .dica, .convite-card, #cardSenha, #avisoLocal, footer { display: none !important; }
     .card { box-shadow: none; break-inside: avoid; }
   }
 </style>
@@ -170,7 +172,7 @@
 <header>
   <div class="emoji">🎂🎈</div>
   <h1>Aniversário da Dona Rosália</h1>
-  <p>Lista de compras e lista de presença</p>
+  <p>Compras, convite e lista de presença</p>
 </header>
 
 <nav class="abas" role="tablist" aria-label="Seções">
@@ -227,10 +229,32 @@
 </div>
 
 <div id="abaConvidados" role="tabpanel" aria-labelledby="tabConvidados" hidden>
+  <section class="card convite-card" aria-label="Convite">
+    <h2>💌 Convite da festa</h2>
+    <p class="dica" style="margin:0 0 10px">Envie o convite. Quando a pessoa tocar em <b>Marcar presença</b>, ela aparece aqui sozinha como confirmada.</p>
+    <div class="acoes">
+      <button class="sec" id="cBtnConviteWhats">📲 Enviar convite pelo WhatsApp</button>
+      <button class="sec" id="cBtnConviteCopiar">🔗 Copiar link do convite</button>
+      <a class="sec botao" href="convite.html" target="_blank" rel="noopener">👀 Ver convite</a>
+    </div>
+  </section>
+
+  <section class="card" id="cardSenha" hidden aria-label="Senha da organização">
+    <h2>🔒 Senha da organização</h2>
+    <p class="dica" style="margin:0 0 10px">Para ver quem confirmou pelo convite, digite a senha que apareceu na instalação do servidor. Só precisa fazer isso uma vez neste aparelho.</p>
+    <form class="convidado" id="formSenha">
+      <input id="cSenha" type="password" placeholder="Senha" autocomplete="current-password" aria-label="Senha da organização" required>
+      <button type="submit">Entrar</button>
+    </form>
+  </section>
+
+  <p class="card dica" id="avisoLocal" hidden>📴 Sem conexão com o servidor: a lista abaixo está salva só neste aparelho e as confirmações do convite não aparecem.</p>
+
+  <div id="convConteudo">
   <section class="card" aria-label="Resumo dos convidados">
     <div class="resumo resumo2">
       <div><b id="cTotal">0</b><span>convidados</span></div>
-      <div><b id="cPresentes">0</b><span>presentes</span></div>
+      <div><b id="cPresentes">0</b><span>presença confirmada</span></div>
     </div>
     <div class="barra" aria-hidden="true"><div id="cProgresso"></div></div>
   </section>
@@ -245,18 +269,18 @@
   <section class="card">
     <h2>👥 Lista de presença <small id="cContagem"></small></h2>
     <ul id="listaConvidados"></ul>
-    <p class="dica">Marque a caixinha quando a pessoa chegar na festa.</p>
+    <p class="dica">Quem confirma pelo convite aparece marcado sozinho. Você também pode marcar a caixinha. O botão 💌 manda um convite com o nome da pessoa já preenchido.</p>
   </section>
 
   <section class="card acoes">
-    <button class="sec" id="cBtnWhats">📲 Enviar pelo WhatsApp</button>
+    <button class="sec" id="cBtnWhats">📲 Enviar lista pelo WhatsApp</button>
     <button class="sec" id="cBtnCopiar">📋 Copiar lista</button>
     <button class="sec" onclick="window.print()">🖨️ Imprimir</button>
-    <button class="sec" id="cBtnZerar">🧹 Desmarcar presenças</button>
   </section>
+  </div>
 </div>
 
-  <footer>As listas ficam salvas neste aparelho automaticamente.</footer>
+  <footer>A lista de compras fica salva neste aparelho. A lista de presença fica no servidor e atualiza sozinha.</footer>
 </main>
 
 <div class="toast" id="toast" role="status"></div>
@@ -539,22 +563,76 @@ document.getElementById("btnReset").addEventListener("click", () => {
   toast("Lista recomeçada");
 });
 
-// ---------- Lista de presença ----------
+// ---------- Lista de presença (sincronizada com o convite) ----------
 const CHAVE_CONV = "convidados-festa-rosalia-v1";
-let convidados = (() => {
+const CHAVE_SENHA = "senha-organizacao-rosalia";
+const API_CONV = "api/convidados";
+let modo = "carregando"; // "servidor" | "senha" | "local"
+let convidados = [];
+
+function carregarLocal() {
   try {
     const c = JSON.parse(localStorage.getItem(CHAVE_CONV));
     if (Array.isArray(c)) return c.map(x => ({ id: x.id, nome: x.nome, presente: !!(x.presente ?? x.chegou) }));
   } catch (e) {}
   return [];
-})();
-
-function salvarConv() {
+}
+function salvarLocal() {
   try { localStorage.setItem(CHAVE_CONV, JSON.stringify(convidados)); } catch (e) {}
 }
+function senha() { try { return localStorage.getItem(CHAVE_SENHA) || ""; } catch (e) { return ""; } }
+function mesmoNome(a, b) {
+  const n = s => s.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+  return n(a) === n(b);
+}
+
+async function api(metodo, caminho = "", corpo) {
+  const r = await fetch(API_CONV + caminho, {
+    method: metodo, cache: "no-store",
+    headers: { "Content-Type": "application/json", "X-Chave": senha() },
+    body: corpo ? JSON.stringify(corpo) : undefined,
+  });
+  if (r.status === 401) { const e = new Error("senha"); e.senha = true; throw e; }
+  if (!r.ok || !(r.headers.get("Content-Type") || "").includes("json")) throw new Error("servidor");
+  return r.json();
+}
+
+async function sincronizar() {
+  if (location.protocol === "file:") { modo = "local"; convidados = carregarLocal(); return desenharConv(); }
+  try {
+    let lista = await api("GET");
+    const locais = carregarLocal();
+    if (locais.length) { // leva para o servidor o que estava salvo só no aparelho
+      for (const c of locais) if (!lista.some(s => mesmoNome(s.nome, c.nome))) await api("POST", "", { nome: c.nome, presente: c.presente });
+      try { localStorage.removeItem(CHAVE_CONV); } catch (e) {}
+      lista = await api("GET");
+    }
+    modo = "servidor";
+    convidados = lista;
+  } catch (e) {
+    if (e.senha) modo = "senha";
+    else if (modo !== "servidor") { modo = "local"; convidados = carregarLocal(); }
+    else toast("Sem conexão com o servidor");
+  }
+  desenharConv();
+}
+
 function ordenados() { return [...convidados].sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR")); }
+function linkConvite(nome) {
+  const u = new URL("convite.html", location.href);
+  u.hash = "";
+  if (nome) u.searchParams.set("nome", nome);
+  return u.toString();
+}
+function textoConvite(nome) {
+  return `🎂 ${nome ? nome + ", você" : "Você"} está convidado(a) para o *aniversário da Dona Rosália*, às *15h*! 🎉\n\nToque no link para confirmar sua presença:\n${linkConvite(nome)}`;
+}
 
 function desenharConv() {
+  document.getElementById("cardSenha").hidden = modo !== "senha";
+  document.getElementById("avisoLocal").hidden = !(modo === "local" && location.protocol !== "file:");
+  document.getElementById("convConteudo").hidden = modo === "senha" || modo === "carregando";
+
   const presentes = convidados.filter(c => c.presente).length;
   document.getElementById("cTotal").textContent = convidados.length;
   document.getElementById("cPresentes").textContent = presentes;
@@ -564,13 +642,14 @@ function desenharConv() {
 
   const ul = document.getElementById("listaConvidados");
   if (!convidados.length) {
-    ul.innerHTML = `<li class="vazio" style="display:block">Nenhum convidado ainda. Adicione acima.</li>`;
+    ul.innerHTML = `<li class="vazio" style="display:block">Nenhum convidado ainda. Envie o convite ou adicione acima.</li>`;
     return;
   }
   ul.innerHTML = ordenados().map(c => `
-    <li class="conv${c.presente ? " presente" : ""}" data-id="${c.id}">
-      <input type="checkbox" ${c.presente ? "checked" : ""} aria-label="${esc(c.nome)} presente">
-      <span class="nome">${esc(c.nome)}${c.presente ? "<small>presente ✅</small>" : ""}</span>
+    <li class="conv${c.presente ? " presente" : ""}" data-id="${esc(c.id)}">
+      <input type="checkbox" ${c.presente ? "checked" : ""} aria-label="Presença de ${esc(c.nome)}">
+      <span class="nome">${esc(c.nome)}${c.presente ? `<small>${c.origem === "convite" ? "confirmou pelo convite ✅" : "presença confirmada ✅"}</small>` : ""}</span>
+      <button class="apagar enviar" title="Enviar convite para ${esc(c.nome)}" aria-label="Enviar convite para ${esc(c.nome)}">💌</button>
       <button class="apagar" title="Remover" aria-label="Remover ${esc(c.nome)}">✕</button>
     </li>`).join("");
 }
@@ -578,17 +657,38 @@ function desenharConv() {
 function textoConvidados() {
   let t = "👥 *Lista de presença — Aniversário da Dona Rosália*\n\n";
   for (const c of ordenados()) t += `${c.presente ? "✅" : "⬜"} ${c.nome}\n`;
-  t += `\nPresentes: ${convidados.filter(c => c.presente).length} de ${convidados.length}.`;
+  t += `\nPresença confirmada: ${convidados.filter(c => c.presente).length} de ${convidados.length}.`;
   return t;
 }
 
-document.getElementById("formConvidado").addEventListener("submit", e => {
+async function acao(fnServidor, fnLocal) {
+  try {
+    if (modo === "servidor") { await fnServidor(); await sincronizar(); }
+    else { fnLocal(); salvarLocal(); desenharConv(); }
+    return true;
+  } catch (e) {
+    toast(e.senha ? "Senha incorreta" : "Sem conexão. Tente de novo.");
+    if (e.senha) { modo = "senha"; desenharConv(); }
+    return false;
+  }
+}
+
+document.getElementById("formSenha").addEventListener("submit", async e => {
+  e.preventDefault();
+  try { localStorage.setItem(CHAVE_SENHA, document.getElementById("cSenha").value.trim()); } catch (er) {}
+  await sincronizar();
+  if (modo === "senha") toast("Senha incorreta");
+  else { document.getElementById("cSenha").value = ""; toast("Pronto! Lista conectada"); }
+});
+
+document.getElementById("formConvidado").addEventListener("submit", async e => {
   e.preventDefault();
   const nome = document.getElementById("cNome").value.trim();
   if (!nome) return;
-  convidados.push({ id: novoId(), nome, presente: false });
-  salvarConv();
-  desenharConv();
+  const ok = await acao(
+    () => api("POST", "", { nome }),
+    () => { if (!convidados.some(c => mesmoNome(c.nome, nome))) convidados.push({ id: novoId(), nome, presente: false }); });
+  if (!ok) return;
   document.getElementById("cNome").value = "";
   document.getElementById("cNome").focus();
   toast("Convidado adicionado");
@@ -598,20 +698,28 @@ const ulConv = document.getElementById("listaConvidados");
 ulConv.addEventListener("change", e => {
   if (e.target.type !== "checkbox") return;
   const c = convidados.find(x => x.id === e.target.closest("li").dataset.id);
-  c.presente = e.target.checked;
-  salvarConv();
-  desenharConv();
+  const presente = e.target.checked;
+  acao(() => api("PATCH", "/" + encodeURIComponent(c.id), { presente }), () => { c.presente = presente; });
 });
 ulConv.addEventListener("click", e => {
-  if (!e.target.classList.contains("apagar")) return;
-  const id = e.target.closest("li").dataset.id;
-  const c = convidados.find(x => x.id === id);
+  const btn = e.target.closest("button");
+  if (!btn) return;
+  const c = convidados.find(x => x.id === btn.closest("li").dataset.id);
+  if (btn.classList.contains("enviar")) {
+    window.open("https://wa.me/?text=" + encodeURIComponent(textoConvite(c.nome)), "_blank");
+    return;
+  }
   if (!confirm(`Remover "${c.nome}" da lista de presença?`)) return;
-  convidados = convidados.filter(x => x.id !== id);
-  salvarConv();
-  desenharConv();
+  acao(() => api("DELETE", "/" + encodeURIComponent(c.id)), () => { convidados = convidados.filter(x => x !== c); });
 });
 
+document.getElementById("cBtnConviteWhats").addEventListener("click", () => {
+  window.open("https://wa.me/?text=" + encodeURIComponent(textoConvite()), "_blank");
+});
+document.getElementById("cBtnConviteCopiar").addEventListener("click", async () => {
+  try { await navigator.clipboard.writeText(linkConvite()); toast("Link do convite copiado!"); }
+  catch (e) { toast("Não foi possível copiar"); }
+});
 document.getElementById("cBtnWhats").addEventListener("click", () => {
   window.open("https://wa.me/?text=" + encodeURIComponent(textoConvidados()), "_blank");
 });
@@ -619,12 +727,11 @@ document.getElementById("cBtnCopiar").addEventListener("click", async () => {
   try { await navigator.clipboard.writeText(textoConvidados()); toast("Lista copiada!"); }
   catch (e) { toast("Não foi possível copiar"); }
 });
-document.getElementById("cBtnZerar").addEventListener("click", () => {
-  if (!confirm("Desmarcar a presença de todos?")) return;
-  convidados.forEach(c => { c.presente = false; });
-  salvarConv();
-  desenharConv();
-});
+
+// Atualiza sozinho a cada 15 s enquanto a aba Convidados estiver aberta
+setInterval(() => {
+  if (modo === "servidor" && !document.hidden && !document.getElementById("abaConvidados").hidden) sincronizar();
+}, 15000);
 
 // ---------- Abas ----------
 function mostrarAba(nome) {
@@ -636,10 +743,10 @@ function mostrarAba(nome) {
   history.replaceState(null, "", compras ? location.pathname : "#convidados");
 }
 document.getElementById("tabCompras").addEventListener("click", () => mostrarAba("compras"));
-document.getElementById("tabConvidados").addEventListener("click", () => mostrarAba("convidados"));
+document.getElementById("tabConvidados").addEventListener("click", () => { mostrarAba("convidados"); sincronizar(); });
 
 desenhar();
-desenharConv();
+sincronizar();
 mostrarAba(location.hash === "#convidados" ? "convidados" : "compras");
 
 // ---------- Tela de abertura ----------
