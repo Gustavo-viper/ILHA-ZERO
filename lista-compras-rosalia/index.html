@@ -95,12 +95,11 @@
   .abas button { padding: 12px; font-size: 1rem; }
   .abas button[aria-selected="false"] { background: #fff; color: var(--rosa); border: 1px solid var(--borda); }
 
-  form.convidado { display: grid; grid-template-columns: 1fr 80px 80px auto; gap: 8px; align-items: end; }
-  form.convidado label { font-size: .75rem; color: var(--cinza); display: grid; gap: 2px; }
-  li.conv { grid-template-columns: 28px 1fr auto auto; }
-  li.conv .status { width: auto; padding: 6px; font-size: .85rem; }
-  li.conv.st-nao .nome { color: var(--cinza); text-decoration: line-through; }
-  li.conv.chegou { background: #ebfbee; border-radius: 8px; }
+  form.convidado { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+  .resumo2 { grid-template-columns: 1fr 1fr; }
+  li.conv { grid-template-columns: 28px 1fr auto; }
+  li.conv.presente { background: #ebfbee; border-radius: 8px; }
+  li.conv.presente .nome small { color: var(--verde); }
   .dica { font-size: .8rem; color: var(--cinza); margin: 6px 0 0; }
 
   footer { text-align: center; color: var(--cinza); font-size: .85rem; padding: 10px; }
@@ -115,8 +114,6 @@
   @media (max-width: 480px) {
     form.novo { grid-template-columns: 1fr 1fr; }
     form.novo #nNome { grid-column: 1 / -1; }
-    form.convidado { grid-template-columns: 1fr 1fr; }
-    form.convidado .cNomeL, form.convidado button { grid-column: 1 / -1; }
   }
   @media print {
     body { background: #fff; }
@@ -129,7 +126,7 @@
 <header>
   <div class="emoji">🎂🎈</div>
   <h1>Aniversário da Dona Rosália</h1>
-  <p>Compras e lista de presença da festa</p>
+  <p>Lista de compras e lista de presença</p>
 </header>
 
 <nav class="abas" role="tablist" aria-label="Seções">
@@ -187,49 +184,31 @@
 
 <div id="abaConvidados" role="tabpanel" aria-labelledby="tabConvidados" hidden>
   <section class="card" aria-label="Resumo dos convidados">
-    <div class="resumo">
-      <div><b id="cTotPessoas">0</b><span>pessoas confirmadas</span></div>
-      <div><b id="cAguardando">0</b><span>aguardando resposta</span></div>
-      <div><b id="cChegaram">0</b><span>já chegaram</span></div>
+    <div class="resumo resumo2">
+      <div><b id="cTotal">0</b><span>convidados</span></div>
+      <div><b id="cPresentes">0</b><span>presentes</span></div>
     </div>
     <div class="barra" aria-hidden="true"><div id="cProgresso"></div></div>
-    <p class="dica" id="cDetalhe"></p>
   </section>
 
   <section class="card" aria-label="Adicionar convidado">
     <form class="convidado" id="formConvidado">
-      <label class="cNomeL">Nome (pessoa ou família)
-        <input id="cNome" placeholder="Ex.: Tia Cida e família" required autocomplete="off">
-      </label>
-      <label>Adultos
-        <input id="cAdultos" inputmode="numeric" type="number" min="0" value="1">
-      </label>
-      <label>Crianças
-        <input id="cCriancas" inputmode="numeric" type="number" min="0" value="0">
-      </label>
+      <input id="cNome" placeholder="Nome do convidado" required autocomplete="off" aria-label="Nome do convidado">
       <button type="submit">Adicionar</button>
     </form>
   </section>
 
-  <div class="filtros" role="group" aria-label="Filtro de convidados">
-    <button data-cfiltro="todos" aria-pressed="true">Todos</button>
-    <button data-cfiltro="sim" aria-pressed="false">Confirmados</button>
-    <button data-cfiltro="aguardando" aria-pressed="false">Aguardando</button>
-    <button data-cfiltro="nao" aria-pressed="false">Não vão</button>
-    <button data-cfiltro="chegou" aria-pressed="false">Chegaram</button>
-  </div>
-
   <section class="card">
-    <h2>👥 Convidados <small id="cContagem"></small></h2>
+    <h2>👥 Lista de presença <small id="cContagem"></small></h2>
     <ul id="listaConvidados"></ul>
-    <p class="dica">No dia da festa, marque a caixinha quando a pessoa chegar.</p>
+    <p class="dica">Marque a caixinha quando a pessoa chegar na festa.</p>
   </section>
 
   <section class="card acoes">
     <button class="sec" id="cBtnWhats">📲 Enviar pelo WhatsApp</button>
     <button class="sec" id="cBtnCopiar">📋 Copiar lista</button>
     <button class="sec" onclick="window.print()">🖨️ Imprimir</button>
-    <button class="sec" id="cBtnZerar">🧹 Desmarcar chegadas</button>
+    <button class="sec" id="cBtnZerar">🧹 Desmarcar presenças</button>
   </section>
 </div>
 
@@ -518,83 +497,44 @@ document.getElementById("btnReset").addEventListener("click", () => {
 
 // ---------- Lista de presença ----------
 const CHAVE_CONV = "convidados-festa-rosalia-v1";
-const STATUS = {
-  aguardando: "⏳ Aguardando",
-  sim: "✅ Vai",
-  talvez: "🤔 Talvez",
-  nao: "❌ Não vai",
-};
 let convidados = (() => {
-  try { const c = JSON.parse(localStorage.getItem(CHAVE_CONV)); if (Array.isArray(c)) return c; } catch (e) {}
+  try {
+    const c = JSON.parse(localStorage.getItem(CHAVE_CONV));
+    if (Array.isArray(c)) return c.map(x => ({ id: x.id, nome: x.nome, presente: !!(x.presente ?? x.chegou) }));
+  } catch (e) {}
   return [];
 })();
-let cFiltro = "todos";
 
 function salvarConv() {
   try { localStorage.setItem(CHAVE_CONV, JSON.stringify(convidados)); } catch (e) {}
 }
-function inteiro(v) { const n = parseInt(v, 10); return n > 0 ? n : 0; }
-function pessoas(c) { return inteiro(c.adultos) + inteiro(c.criancas); }
-function descPessoas(c) {
-  const a = inteiro(c.adultos), k = inteiro(c.criancas);
-  const partes = [];
-  if (a) partes.push(a + (a === 1 ? " adulto" : " adultos"));
-  if (k) partes.push(k + (k === 1 ? " criança" : " crianças"));
-  return partes.join(" + ") || "0 pessoas";
-}
+function ordenados() { return [...convidados].sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR")); }
 
 function desenharConv() {
-  const vao = convidados.filter(c => c.status === "sim");
-  const totConf = vao.reduce((s, c) => s + pessoas(c), 0);
-  const adultosConf = vao.reduce((s, c) => s + inteiro(c.adultos), 0);
-  const criancasConf = vao.reduce((s, c) => s + inteiro(c.criancas), 0);
-  const talvez = convidados.filter(c => c.status === "talvez").reduce((s, c) => s + pessoas(c), 0);
-  const aguard = convidados.filter(c => c.status === "aguardando").length;
-  const chegaram = convidados.filter(c => c.chegou).reduce((s, c) => s + pessoas(c), 0);
-  const esperados = convidados.filter(c => c.status !== "nao").reduce((s, c) => s + pessoas(c), 0);
-
-  document.getElementById("cTotPessoas").textContent = totConf;
-  document.getElementById("cAguardando").textContent = aguard;
-  document.getElementById("cChegaram").textContent = chegaram;
+  const presentes = convidados.filter(c => c.presente).length;
+  document.getElementById("cTotal").textContent = convidados.length;
+  document.getElementById("cPresentes").textContent = presentes;
   document.getElementById("cProgresso").style.width =
-    (esperados ? Math.min(100, chegaram / esperados * 100) : 0) + "%";
-  document.getElementById("cDetalhe").textContent = convidados.length
-    ? `Confirmados: ${adultosConf} adultos e ${criancasConf} crianças` + (talvez ? ` · mais ${talvez} talvez` : "")
-    : "";
-  document.getElementById("cContagem").textContent =
-    convidados.length ? `${convidados.length} ${convidados.length === 1 ? "convite" : "convites"}` : "";
-
-  const vis = convidados
-    .filter(c => cFiltro === "todos" ? true : cFiltro === "chegou" ? c.chegou : c.status === cFiltro)
-    .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
+    (convidados.length ? presentes / convidados.length * 100 : 0) + "%";
+  document.getElementById("cContagem").textContent = convidados.length ? `${presentes}/${convidados.length}` : "";
 
   const ul = document.getElementById("listaConvidados");
-  if (!vis.length) {
-    ul.innerHTML = `<li class="vazio" style="display:block">${convidados.length
-      ? "Ninguém neste filtro." : "Nenhum convidado ainda. Adicione acima."}</li>`;
+  if (!convidados.length) {
+    ul.innerHTML = `<li class="vazio" style="display:block">Nenhum convidado ainda. Adicione acima.</li>`;
     return;
   }
-  ul.innerHTML = vis.map(c => `
-    <li class="conv st-${c.status}${c.chegou ? " chegou" : ""}" data-id="${c.id}">
-      <input type="checkbox" ${c.chegou ? "checked" : ""} title="Chegou na festa" aria-label="${esc(c.nome)} chegou">
-      <span class="nome">${esc(c.nome)}<small>${descPessoas(c)}${c.chegou ? " · chegou 🎉" : ""}</small></span>
-      <select class="status" aria-label="Resposta de ${esc(c.nome)}">
-        ${Object.entries(STATUS).map(([k, v]) => `<option value="${k}" ${c.status === k ? "selected" : ""}>${v}</option>`).join("")}
-      </select>
+  ul.innerHTML = ordenados().map(c => `
+    <li class="conv${c.presente ? " presente" : ""}" data-id="${c.id}">
+      <input type="checkbox" ${c.presente ? "checked" : ""} aria-label="${esc(c.nome)} presente">
+      <span class="nome">${esc(c.nome)}${c.presente ? "<small>presente ✅</small>" : ""}</span>
       <button class="apagar" title="Remover" aria-label="Remover ${esc(c.nome)}">✕</button>
     </li>`).join("");
 }
 
 function textoConvidados() {
-  let t = "👥 *Lista de presença — Aniversário da Dona Rosália*\n";
-  for (const [k, rotulo] of Object.entries(STATUS)) {
-    const grupo = convidados.filter(c => c.status === k).sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
-    if (!grupo.length) continue;
-    t += `\n*${rotulo}*\n`;
-    for (const c of grupo) t += `• ${c.nome} (${descPessoas(c)})${c.chegou ? " — chegou" : ""}\n`;
-  }
-  const conf = convidados.filter(c => c.status === "sim").reduce((s, c) => s + pessoas(c), 0);
-  t += `\nTotal confirmado: ${conf} pessoas.`;
+  let t = "👥 *Lista de presença — Aniversário da Dona Rosália*\n\n";
+  for (const c of ordenados()) t += `${c.presente ? "✅" : "⬜"} ${c.nome}\n`;
+  t += `\nPresentes: ${convidados.filter(c => c.presente).length} de ${convidados.length}.`;
   return t;
 }
 
@@ -602,33 +542,19 @@ document.getElementById("formConvidado").addEventListener("submit", e => {
   e.preventDefault();
   const nome = document.getElementById("cNome").value.trim();
   if (!nome) return;
-  convidados.push({
-    id: novoId(), nome,
-    adultos: inteiro(document.getElementById("cAdultos").value),
-    criancas: inteiro(document.getElementById("cCriancas").value),
-    status: "aguardando", chegou: false,
-  });
+  convidados.push({ id: novoId(), nome, presente: false });
   salvarConv();
   desenharConv();
   document.getElementById("cNome").value = "";
-  document.getElementById("cAdultos").value = "1";
-  document.getElementById("cCriancas").value = "0";
   document.getElementById("cNome").focus();
   toast("Convidado adicionado");
 });
 
 const ulConv = document.getElementById("listaConvidados");
 ulConv.addEventListener("change", e => {
-  const li = e.target.closest("li[data-id]");
-  if (!li) return;
-  const c = convidados.find(x => x.id === li.dataset.id);
-  if (e.target.type === "checkbox") {
-    c.chegou = e.target.checked;
-    if (c.chegou && c.status !== "sim") c.status = "sim";
-  } else if (e.target.classList.contains("status")) {
-    c.status = e.target.value;
-    if (c.status === "nao") c.chegou = false;
-  }
+  if (e.target.type !== "checkbox") return;
+  const c = convidados.find(x => x.id === e.target.closest("li").dataset.id);
+  c.presente = e.target.checked;
   salvarConv();
   desenharConv();
 });
@@ -636,17 +562,11 @@ ulConv.addEventListener("click", e => {
   if (!e.target.classList.contains("apagar")) return;
   const id = e.target.closest("li").dataset.id;
   const c = convidados.find(x => x.id === id);
-  if (!confirm(`Remover "${c.nome}" da lista de convidados?`)) return;
+  if (!confirm(`Remover "${c.nome}" da lista de presença?`)) return;
   convidados = convidados.filter(x => x.id !== id);
   salvarConv();
   desenharConv();
 });
-
-document.querySelectorAll("[data-cfiltro]").forEach(b => b.addEventListener("click", () => {
-  cFiltro = b.dataset.cfiltro;
-  document.querySelectorAll("[data-cfiltro]").forEach(x => x.setAttribute("aria-pressed", x === b));
-  desenharConv();
-}));
 
 document.getElementById("cBtnWhats").addEventListener("click", () => {
   window.open("https://wa.me/?text=" + encodeURIComponent(textoConvidados()), "_blank");
@@ -656,8 +576,8 @@ document.getElementById("cBtnCopiar").addEventListener("click", async () => {
   catch (e) { toast("Não foi possível copiar"); }
 });
 document.getElementById("cBtnZerar").addEventListener("click", () => {
-  if (!confirm("Desmarcar a chegada de todos os convidados?")) return;
-  convidados.forEach(c => { c.chegou = false; });
+  if (!confirm("Desmarcar a presença de todos?")) return;
+  convidados.forEach(c => { c.presente = false; });
   salvarConv();
   desenharConv();
 });
