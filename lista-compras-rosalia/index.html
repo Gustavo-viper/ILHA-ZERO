@@ -68,6 +68,19 @@
   li input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--verde); }
   li .nome { word-break: break-word; }
   li .nome small { display: block; color: var(--cinza); font-size: .8rem; }
+  li .quem {
+    margin-top: 4px; padding: 4px 8px; font-size: .85rem; border-style: dashed;
+    background: #fffafc; max-width: 220px;
+  }
+  li .quem:not(:placeholder-shown) { border-style: solid; background: #fff; color: var(--rosa); font-weight: 600; }
+  li.comprado .quem { opacity: .6; }
+  form.novo #nQuem { grid-column: 1 / -1; }
+  #cardPessoas h2 { display: block; }
+  #cardPessoas h2 small { display: block; margin-top: 2px; }
+  .pessoas { display: flex; flex-wrap: wrap; gap: 6px; }
+  .pessoas button { padding: 6px 10px; font-size: .85rem; font-weight: 500; }
+  .pessoas button[aria-pressed="false"] { background: var(--rosa-claro); color: var(--rosa); }
+  .pessoas button.sem[aria-pressed="false"] { background: #fff4e6; color: #d9480f; }
   li.comprado .nome { text-decoration: line-through; color: var(--cinza); }
   li .preco { width: 86px; padding: 6px; font-size: .9rem; text-align: right; }
   li .apagar { background: none; color: var(--cinza); padding: 4px 8px; font-size: 1.1rem; }
@@ -140,12 +153,19 @@
       <input id="nNome" placeholder="O que comprar? Ex.: guaraná" required autocomplete="off">
       <input id="nQtd" placeholder="Qtd" inputmode="decimal" value="1" aria-label="Quantidade">
       <input id="nUnid" placeholder="un, kg…" value="un" aria-label="Unidade">
+      <input id="nQuem" list="listaPessoas" placeholder="🙋 Quem vai comprar? (opcional)" autocomplete="off" aria-label="Quem vai comprar">
       <div class="linha2">
         <select id="nCat" aria-label="Categoria"></select>
         <button type="submit">Adicionar</button>
       </div>
     </form>
   </section>
+
+  <section class="card" id="cardPessoas" aria-label="Quem compra o quê">
+    <h2>🙋 Quem compra o quê <small>toque num nome para ver só os itens dele</small></h2>
+    <div class="pessoas" id="pessoas"></div>
+  </section>
+  <datalist id="listaPessoas"></datalist>
 
   <div class="filtros" role="group" aria-label="Filtro">
     <button data-filtro="todos" aria-pressed="true">Todos</button>
@@ -308,8 +328,13 @@ function desenhar() {
   document.getElementById("progresso").style.width =
     (itens.length ? (comprados.length / itens.length) * 100 : 0) + "%";
 
+  desenharPessoas();
   const visiveis = itens.filter(i =>
-    filtro === "todos" ? true : filtro === "faltam" ? !i.ok : i.ok);
+    filtro === "todos" ? true :
+    filtro === "faltam" ? !i.ok :
+    filtro === "comprados" ? i.ok :
+    filtro === "sem" ? !quem(i) :
+    quem(i) === filtro.slice(7));
 
   const cats = [...CATEGORIAS, ...new Set(itens.map(i => i.cat).filter(c => !CATEGORIAS.includes(c)))];
   let html = "";
@@ -322,7 +347,8 @@ function desenhar() {
     for (const i of doCat) {
       html += `<li class="${i.ok ? "comprado" : ""}" data-id="${i.id}">
         <input type="checkbox" ${i.ok ? "checked" : ""} aria-label="Comprado: ${esc(i.nome)}">
-        <span class="nome">${esc(i.nome)}<small>${esc(i.qtd)} ${esc(i.unid)}</small></span>
+        <span class="nome">${esc(i.nome)}<small>${esc(i.qtd)} ${esc(i.unid)}</small>
+          <input class="quem" list="listaPessoas" placeholder="🙋 Quem vai comprar?" value="${esc(quem(i))}" aria-label="Quem vai comprar ${esc(i.nome)}"></span>
         <input class="preco" inputmode="decimal" placeholder="R$" value="${esc(i.preco)}" aria-label="Preço pago por ${esc(i.nome)}">
         <button class="apagar" title="Remover" aria-label="Remover ${esc(i.nome)}">✕</button>
       </li>`;
@@ -330,10 +356,50 @@ function desenhar() {
     html += `</ul></section>`;
   }
   if (!html) {
-    html = `<div class="card vazio">${filtro === "comprados" ? "Nada comprado ainda." :
+    html = `<div class="card vazio">${filtro === "sem" ? "🎉 Todos os itens já têm alguém para comprar." :
+      filtro.startsWith("pessoa:") ? "Nenhum item para esta pessoa." :
+      filtro === "comprados" ? "Nada comprado ainda." :
       filtro === "faltam" ? "🎉 Tudo comprado! A festa está garantida." : "Lista vazia. Adicione itens acima."}</div>`;
   }
   document.getElementById("lista").innerHTML = html;
+}
+
+function quem(i) { return (i.quem || "").trim(); }
+
+function nomesPessoas() {
+  const mapa = new Map();
+  for (const i of itens) {
+    const n = quem(i);
+    if (!n) continue;
+    const p = mapa.get(n) || { total: 0, ok: 0 };
+    p.total++; if (i.ok) p.ok++;
+    mapa.set(n, p);
+  }
+  return mapa;
+}
+
+function desenharPessoas() {
+  const mapa = nomesPessoas();
+  const sem = itens.filter(i => !quem(i)).length;
+  const nomes = [...mapa.keys()].sort((a, b) => a.localeCompare(b, "pt-BR"));
+  let html = nomes.map(n => {
+    const p = mapa.get(n), f = "pessoa:" + n;
+    return `<button data-pessoa="${esc(f)}" aria-pressed="${filtro === f}">${esc(n)} · ${p.ok}/${p.total}</button>`;
+  }).join("");
+  if (sem) html += `<button class="sem" data-pessoa="sem" aria-pressed="${filtro === "sem"}">⚠️ Sem ninguém · ${sem}</button>`;
+  document.getElementById("pessoas").innerHTML = html ||
+    `<span class="dica">Escreva o nome de quem vai comprar em cada item.</span>`;
+  // sugestões para o campo: quem já tem item + convidados
+  const sugest = new Set(nomes);
+  try { (JSON.parse(localStorage.getItem("convidados-festa-rosalia-v1")) || []).forEach(c => sugest.add(c.nome)); } catch (e) {}
+  document.getElementById("listaPessoas").innerHTML =
+    [...sugest].sort((a, b) => a.localeCompare(b, "pt-BR")).map(n => `<option value="${esc(n)}">`).join("");
+}
+
+function setFiltro(f) {
+  filtro = f;
+  document.querySelectorAll("[data-filtro]").forEach(x => x.setAttribute("aria-pressed", x.dataset.filtro === f));
+  desenhar();
 }
 
 function textoLista() {
@@ -342,8 +408,18 @@ function textoLista() {
     const doCat = itens.filter(i => i.cat === cat);
     if (!doCat.length || t.includes(`\n*${cat}*`)) continue;
     t += `\n*${cat}*\n`;
-    for (const i of doCat) t += `${i.ok ? "✅" : "⬜"} ${i.nome} — ${i.qtd} ${i.unid}\n`;
+    for (const i of doCat) t += `${i.ok ? "✅" : "⬜"} ${i.nome} — ${i.qtd} ${i.unid}${quem(i) ? ` (🙋 ${quem(i)})` : ""}\n`;
   }
+  const mapa = nomesPessoas();
+  if (mapa.size) {
+    t += `\n*🙋 Quem compra o quê*\n`;
+    for (const n of [...mapa.keys()].sort((a, b) => a.localeCompare(b, "pt-BR"))) {
+      const seus = itens.filter(i => quem(i) === n).map(i => `${i.ok ? "✅ " : ""}${i.nome}`);
+      t += `• *${n}*: ${seus.join(", ")}\n`;
+    }
+  }
+  const semNinguem = itens.filter(i => !quem(i) && !i.ok).length;
+  if (semNinguem) t += `\n⚠️ ${semNinguem} itens ainda sem ninguém para comprar.`;
   const faltam = itens.filter(i => !i.ok).length;
   t += `\nFaltam ${faltam} de ${itens.length} itens.`;
   return t;
@@ -362,6 +438,7 @@ document.getElementById("formNovo").addEventListener("submit", e => {
     nome,
     qtd: document.getElementById("nQtd").value.trim() || "1",
     unid: document.getElementById("nUnid").value.trim(),
+    quem: document.getElementById("nQuem").value.trim(),
     cat: sel.value,
     preco: "",
     ok: false,
@@ -383,9 +460,18 @@ lista.addEventListener("change", e => {
     item.ok = e.target.checked;
     salvar();
     desenhar();
+  } else if (e.target.classList.contains("quem")) {
+    item.quem = e.target.value.trim();
+    salvar();
+    desenhar();
   }
 });
 lista.addEventListener("input", e => {
+  if (e.target.classList.contains("quem")) {
+    itens.find(i => i.id === e.target.closest("li").dataset.id).quem = e.target.value.trim();
+    salvar();
+    return;
+  }
   if (!e.target.classList.contains("preco")) return;
   const item = itens.find(i => i.id === e.target.closest("li").dataset.id);
   item.preco = e.target.value;
@@ -403,11 +489,11 @@ lista.addEventListener("click", e => {
   desenhar();
 });
 
-document.querySelectorAll(".filtros button").forEach(b => b.addEventListener("click", () => {
-  filtro = b.dataset.filtro;
-  document.querySelectorAll(".filtros button").forEach(x => x.setAttribute("aria-pressed", x === b));
-  desenhar();
-}));
+document.querySelectorAll("[data-filtro]").forEach(b => b.addEventListener("click", () => setFiltro(b.dataset.filtro)));
+document.getElementById("pessoas").addEventListener("click", e => {
+  const b = e.target.closest("[data-pessoa]");
+  if (b) setFiltro(filtro === b.dataset.pessoa ? "todos" : b.dataset.pessoa);
+});
 
 document.getElementById("btnWhats").addEventListener("click", () => {
   window.open("https://wa.me/?text=" + encodeURIComponent(textoLista()), "_blank");
