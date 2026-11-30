@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#d6336c">
 <title>Convite — Aniversário da Dona Rosália</title>
 <meta property="og:title" content="Você está convidado(a)! 🎂">
-<meta property="og:description" content="Aniversário da Dona Rosália, às 15h, na casa da Tita. Toque para confirmar sua presença.">
+<meta property="og:description" content="Aniversário da Dona Rosália, no domingo, 6/12, às 15h, na casa da Tita. Toque para confirmar sua presença.">
 <meta property="og:image" content="https://forgestudiostecnologias.com.br/rosalia/rosalia.jpg">
 <style>
   :root { --rosa: #d6336c; --rosa-claro: #fff0f6; --cinza: #6c757d; --verde: #2f9e44; --borda: #f1c4d6; }
@@ -107,7 +107,7 @@
 
 <script>
 // Para mostrar data e local no convite, preencha aqui (deixe "" para não mostrar):
-const DATA = "";   // ex.: "Sábado, 12 de dezembro"
+const DATA = "Domingo, 6 de dezembro";   // ex.: "Sábado, 12 de dezembro"
 const LOCAL = "Na casa da Tita";  // ex.: "Rua das Flores, 123"
 
 const API = "api/confirmar";
@@ -137,7 +137,7 @@ function confete() {
 }
 
 function mostrarConfirmado(nome, festa) {
-  document.getElementById("txtConfirmado").textContent = `Obrigado, ${nome}! Te esperamos às 15h. 🎉`;
+  document.getElementById("txtConfirmado").textContent = `Obrigado, ${nome}! Te esperamos domingo, 6/12, às 15h. 🎉`;
   convite.classList.add("ok");
   if (festa) confete();
 }
