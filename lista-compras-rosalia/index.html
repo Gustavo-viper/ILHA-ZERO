@@ -124,17 +124,27 @@
     transition: opacity .5s ease, visibility .5s;
   }
   #abertura.saindo { opacity: 0; visibility: hidden; }
-  #abertura .bolo { font-size: 84px; line-height: 1; animation: pulo 1.1s ease-in-out infinite; }
+  #abertura .foto, #abertura h1, #abertura p, #abertura .carregando { position: relative; z-index: 1; }
+  #abertura .foto { animation: entrar .7s cubic-bezier(.2,1.4,.4,1) both; }
+  #abertura .foto img {
+    display: block; width: 180px; height: 180px; border-radius: 50%; object-fit: cover; object-position: 50% 25%;
+    border: 6px solid #fff; box-shadow: 0 0 0 4px var(--rosa), 0 10px 30px rgba(214,51,108,.35);
+  }
+  #abertura .bolo {
+    position: absolute; right: -6px; bottom: -4px; font-size: 52px; line-height: 1;
+    animation: pulo 1.1s ease-in-out infinite;
+  }
+  @keyframes entrar { from { transform: scale(.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
   #abertura h1 { margin: 14px 0 0; color: var(--rosa); font-size: 1.7rem; }
   #abertura p { margin: 0; color: var(--cinza); }
   #abertura .carregando { width: 180px; height: 6px; margin-top: 22px; background: #fff; border-radius: 99px; overflow: hidden; }
-  #abertura .carregando div { height: 100%; width: 0; background: var(--rosa); border-radius: 99px; animation: encher 1.8s ease-out forwards; }
+  #abertura .carregando div { height: 100%; width: 0; background: var(--rosa); border-radius: 99px; animation: encher 2.3s ease-out forwards; }
   #abertura .confete { position: absolute; top: -20px; font-size: 22px; animation: cair linear infinite; pointer-events: none; }
   @keyframes pulo { 0%, 100% { transform: translateY(0) scale(1); } 50% { transform: translateY(-14px) scale(1.06); } }
   @keyframes encher { to { width: 100%; } }
   @keyframes cair { to { transform: translateY(110vh) rotate(360deg); } }
   @media (prefers-reduced-motion: reduce) {
-    #abertura .bolo, #abertura .confete { animation: none; }
+    #abertura .bolo, #abertura .confete, #abertura .foto { animation: none; }
     #abertura .confete { display: none; }
     #abertura .carregando div { animation-duration: .01s; }
   }
@@ -149,7 +159,10 @@
 </head>
 <body>
 <div id="abertura" role="status" aria-label="Carregando o app da festa">
-  <div class="bolo">🎂</div>
+  <div class="foto">
+    <img src="rosalia.jpg" alt="Dona Rosália" width="180" height="180">
+    <div class="bolo" aria-hidden="true">🎂</div>
+  </div>
   <h1>Aniversário da Dona Rosália</h1>
   <p>Preparando a festa…</p>
   <div class="carregando" aria-hidden="true"><div></div></div>
@@ -648,7 +661,7 @@ mostrarAba(location.hash === "#convidados" ? "convidados" : "compras");
     setTimeout(() => tela.remove(), 600);
   };
   tela.addEventListener("click", fechar);
-  setTimeout(fechar, 2000);
+  setTimeout(fechar, 2500);
 })();
 </script>
 </body>
