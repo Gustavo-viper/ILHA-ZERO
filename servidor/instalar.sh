@@ -54,7 +54,7 @@ location ^~ /rosalia/api/ {
     proxy_pass http://127.0.0.1:8787/api/;
     proxy_set_header X-Real-IP $remote_addr;
     proxy_set_header Host $host;
-    client_max_body_size 4k;
+    client_max_body_size 64k;
     add_header Cache-Control "no-store" always;
     add_header X-Content-Type-Options "nosniff" always;
 }

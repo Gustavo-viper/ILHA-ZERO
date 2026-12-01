@@ -9,6 +9,8 @@ Rotas (todas sob /api/):
   POST   /api/convidados          organização: {"nome": "..."} adiciona
   PATCH  /api/convidados/<id>     organização: {"presente": true|false}
   DELETE /api/convidados/<id>     organização: remove
+  GET    /api/notas               organização: {"texto": "...", "quando": "..."}
+  PUT    /api/notas               organização: {"texto": "..."} bloco de notas "quem leva o quê"
 """
 import hmac
 import json
@@ -25,7 +27,10 @@ PORTA = int(os.environ.get("ROSALIA_PORTA", "8787"))
 PASTA = os.environ.get("STATE_DIRECTORY") or os.environ.get("ROSALIA_DADOS", "./dados")
 ARQ_DADOS = os.path.join(PASTA, "convidados.json")
 ARQ_CHAVE = os.path.join(PASTA, "chave")
+ARQ_NOTAS = os.path.join(PASTA, "notas.json")
 MAX_CORPO = 2048
+MAX_CORPO_NOTAS = 64 * 1024
+MAX_NOTAS = 20000
 MAX_NOME = 60
 MAX_CONVIDADOS = 1000
 LIMITE_POR_MINUTO = 20
@@ -58,11 +63,20 @@ def carregar():
         return []
 
 
-def salvar(lista):
-    tmp = ARQ_DADOS + ".tmp"
+def salvar(lista, arquivo=ARQ_DADOS):
+    tmp = arquivo + ".tmp"
     with open(tmp, "w") as f:
         json.dump(lista, f, ensure_ascii=False, indent=1)
-    os.replace(tmp, ARQ_DADOS)
+    os.replace(tmp, arquivo)
+
+
+def carregar_notas():
+    try:
+        with open(ARQ_NOTAS) as f:
+            dados = json.load(f)
+        return dados if isinstance(dados, dict) else {"texto": "", "quando": None}
+    except (FileNotFoundError, ValueError):
+        return {"texto": "", "quando": None}
 
 
 def limpar_nome(nome):
@@ -108,12 +122,12 @@ class Api(BaseHTTPRequestHandler):
             acessos[k] = acessos.get(k, 0) + 1
             return acessos[k] > LIMITE_POR_MINUTO
 
-    def corpo(self):
+    def corpo(self, limite=MAX_CORPO):
         try:
             n = int(self.headers.get("Content-Length") or 0)
         except ValueError:
             return None
-        if n <= 0 or n > MAX_CORPO:
+        if n <= 0 or n > limite:
             return None
         try:
             dados = json.loads(self.rfile.read(n))
@@ -149,6 +163,11 @@ class Api(BaseHTTPRequestHandler):
 
     # ---------- métodos ----------
     def do_GET(self):
+        if self.rota() == ["api", "notas"]:
+            if not self.autorizado():
+                return self.responder(401, {"erro": "senha incorreta"})
+            with trava:
+                return self.responder(200, carregar_notas())
         if self.rota() != ["api", "convidados"]:
             return self.responder(404, {"erro": "não encontrado"})
         if not self.autorizado():
@@ -207,6 +226,19 @@ class Api(BaseHTTPRequestHandler):
                     alvo["origem"] = "manual"
             salvar(lista)
         self.responder(200, {"ok": True})
+
+    def do_PUT(self):
+        if self.rota() != ["api", "notas"]:
+            return self.responder(404, {"erro": "não encontrado"})
+        if not self.autorizado():
+            return self.responder(401, {"erro": "senha incorreta"})
+        dados = self.corpo(MAX_CORPO_NOTAS)
+        if dados is None or not isinstance(dados.get("texto"), str):
+            return self.responder(400, {"erro": "dados inválidos"})
+        notas = {"texto": dados["texto"].replace("\x00", "")[:MAX_NOTAS], "quando": agora()}
+        with trava:
+            salvar(notas, ARQ_NOTAS)
+        self.responder(200, {"ok": True, "quando": notas["quando"]})
 
     def do_PATCH(self):
         self.alterar(False)

@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#d6336c">
-<title>Festa da Dona Rosália — Compras e Convidados</title>
+<title>Festa da Dona Rosália — Quem leva o quê e Convidados</title>
 <style>
   :root {
     --rosa: #d6336c;
@@ -104,6 +104,15 @@
   li.conv.presente .nome small { color: var(--verde); }
   .dica { font-size: .8rem; color: var(--cinza); margin: 6px 0 0; }
 
+  #notas {
+    width: 100%; min-height: 320px; resize: vertical; font: inherit; font-size: 1.05rem; line-height: 1.6;
+    padding: 12px; border: 1px solid var(--borda); border-radius: 12px;
+    background: repeating-linear-gradient(#fff, #fff calc(1.6em - 1px), #fde2ec calc(1.6em - 1px), #fde2ec 1.6em);
+    background-attachment: local; background-position: 0 12px;
+  }
+  #notas:focus { outline: 2px solid var(--rosa); outline-offset: 0; }
+  #notasImpressao { display: none; white-space: pre-wrap; font-size: 1.1rem; line-height: 1.6; }
+
   footer { text-align: center; color: var(--cinza); font-size: .85rem; padding: 10px; }
 
   .toast {
@@ -152,6 +161,8 @@
   }
 
   @media print {
+    #notas { display: none !important; }
+    #notasImpressao { display: block !important; }
     #abertura { display: none !important; }
     body { background: #fff; }
     form.novo, form.convidado, .abas, .filtros, .acoes, .apagar, .dica, .convite-card, #cardSenha, #avisoLocal, footer { display: none !important; }
@@ -172,60 +183,30 @@
 <header>
   <div class="emoji">🎂🎈</div>
   <h1>Aniversário da Dona Rosália</h1>
-  <p>Compras, convite e lista de presença</p>
+  <p>Quem leva o quê, convite e lista de presença</p>
 </header>
 
 <nav class="abas" role="tablist" aria-label="Seções">
-  <button role="tab" id="tabCompras" aria-controls="abaCompras" aria-selected="true">🛒 Compras</button>
+  <button role="tab" id="tabCompras" aria-controls="abaCompras" aria-selected="true">📝 Quem leva</button>
   <button role="tab" id="tabConvidados" aria-controls="abaConvidados" aria-selected="false">👥 Convidados</button>
 </nav>
 
 <main>
 <div id="abaCompras" role="tabpanel" aria-labelledby="tabCompras">
-  <section class="card" aria-label="Resumo">
-    <div class="resumo">
-      <div><b id="totItens">0</b><span>itens</span></div>
-      <div><b id="totComprados">0</b><span>já comprados</span></div>
-      <div><b id="totValor">R$ 0,00</b><span>gasto até agora</span></div>
-    </div>
-    <div class="barra" aria-hidden="true"><div id="progresso"></div></div>
+  <section class="card">
+    <h2>📝 Quem leva o quê <small id="notasStatus"></small></h2>
+    <p class="dica" style="margin:0 0 10px">Anote livremente o que cada pessoa vai levar. Tudo é salvo sozinho enquanto você escreve.</p>
+    <textarea id="notas" rows="16" spellcheck="true" aria-label="Anotações: quem leva o quê"
+      placeholder="Ex.:&#10;Tita – bolo e velas&#10;Ana – 50 brigadeiros&#10;Pedro – refrigerante e gelo&#10;Tia Cida – salgados"></textarea>
+    <div id="notasImpressao" aria-hidden="true"></div>
+    <p class="dica" id="notasDica"></p>
   </section>
-
-  <section class="card" aria-label="Adicionar item">
-    <form class="novo" id="formNovo">
-      <input id="nNome" placeholder="O que comprar? Ex.: guaraná" required autocomplete="off">
-      <input id="nQtd" placeholder="Qtd" inputmode="decimal" value="1" aria-label="Quantidade">
-      <input id="nUnid" placeholder="un, kg…" value="un" aria-label="Unidade">
-      <input id="nQuem" list="listaPessoas" placeholder="🙋 Quem vai comprar? (opcional)" autocomplete="off" aria-label="Quem vai comprar">
-      <div class="linha2">
-        <select id="nCat" aria-label="Categoria"></select>
-        <button type="submit">Adicionar</button>
-      </div>
-    </form>
-  </section>
-
-  <section class="card" id="cardPessoas" aria-label="Quem compra o quê">
-    <h2>🙋 Quem compra o quê <small>toque num nome para ver só os itens dele</small></h2>
-    <div class="pessoas" id="pessoas"></div>
-  </section>
-  <datalist id="listaPessoas"></datalist>
-
-  <div class="filtros" role="group" aria-label="Filtro">
-    <button data-filtro="todos" aria-pressed="true">Todos</button>
-    <button data-filtro="faltam" aria-pressed="false">Faltam comprar</button>
-    <button data-filtro="comprados" aria-pressed="false">Comprados</button>
-  </div>
-
-  <div id="lista"></div>
 
   <section class="card acoes">
     <button class="sec" id="btnWhats">📲 Enviar pelo WhatsApp</button>
-    <button class="sec" id="btnCopiar">📋 Copiar lista</button>
+    <button class="sec" id="btnCopiar">📋 Copiar</button>
     <button class="sec" onclick="window.print()">🖨️ Imprimir</button>
-    <button class="sec" id="btnLimpar">🧹 Desmarcar tudo</button>
-    <button class="sec" id="btnReset">↺ Recomeçar lista</button>
   </section>
-
 </div>
 
 <div id="abaConvidados" role="tabpanel" aria-labelledby="tabConvidados" hidden>
@@ -280,79 +261,13 @@
   </div>
 </div>
 
-  <footer>A lista de compras fica salva neste aparelho. A lista de presença fica no servidor e atualiza sozinha.</footer>
+  <footer>Com a senha da organização, as anotações e a lista de presença ficam no servidor e atualizam sozinhas.</footer>
 </main>
 
 <div class="toast" id="toast" role="status"></div>
 
 <script>
-const CHAVE = "lista-festa-rosalia-v1";
-
-const CATEGORIAS = [
-  "🍰 Bolo e doces",
-  "🥟 Salgados",
-  "🥤 Bebidas",
-  "🎉 Decoração",
-  "🍽️ Descartáveis",
-  "🛒 Outros",
-];
-
-const SUGESTOES = [
-  ["Bolo de aniversário", 1, "un", 0],
-  ["Velas (número da idade)", 1, "jogo", 0],
-  ["Brigadeiro", 100, "un", 0],
-  ["Beijinho", 50, "un", 0],
-  ["Forminhas para doces", 200, "un", 0],
-  ["Coxinha", 100, "un", 1],
-  ["Pastelzinho", 50, "un", 1],
-  ["Pão de queijo", 1, "kg", 1],
-  ["Esfirra", 50, "un", 1],
-  ["Refrigerante 2L", 10, "un", 2],
-  ["Suco", 6, "L", 2],
-  ["Água mineral", 12, "un", 2],
-  ["Gelo", 3, "saco", 2],
-  ["Balões", 50, "un", 3],
-  ["Faixa \"Feliz Aniversário\"", 1, "un", 3],
-  ["Toalha de mesa", 2, "un", 3],
-  ["Pratinhos", 50, "un", 4],
-  ["Copos", 100, "un", 4],
-  ["Garfinhos", 50, "un", 4],
-  ["Guardanapos", 2, "pct", 4],
-  ["Sacos de lixo", 1, "rolo", 5],
-  ["Fósforo ou isqueiro", 1, "un", 5],
-];
-
-let itens = carregar();
-let filtro = "todos";
-
 function novoId() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
-
-function listaInicial() {
-  return SUGESTOES.map(([nome, qtd, unid, cat]) => ({
-    id: novoId(), nome, qtd: String(qtd), unid, cat: CATEGORIAS[cat], preco: "", ok: false,
-  }));
-}
-
-function carregar() {
-  try {
-    const salvo = JSON.parse(localStorage.getItem(CHAVE));
-    if (Array.isArray(salvo)) return salvo;
-  } catch (e) {}
-  return listaInicial();
-}
-
-function salvar() {
-  try { localStorage.setItem(CHAVE, JSON.stringify(itens)); } catch (e) {}
-}
-
-function numero(txt) {
-  const n = parseFloat(String(txt).replace(/\./g, "").replace(",", "."));
-  return isFinite(n) ? n : 0;
-}
-
-function reais(v) {
-  return v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
-}
 
 function esc(s) {
   return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -366,202 +281,100 @@ function toast(msg) {
   toast._t = setTimeout(() => t.classList.remove("on"), 1800);
 }
 
-function desenhar() {
-  const comprados = itens.filter(i => i.ok);
-  const gasto = comprados.reduce((s, i) => s + numero(i.preco), 0);
-  document.getElementById("totItens").textContent = itens.length;
-  document.getElementById("totComprados").textContent = comprados.length;
-  document.getElementById("totValor").textContent = reais(gasto);
-  document.getElementById("progresso").style.width =
-    (itens.length ? (comprados.length / itens.length) * 100 : 0) + "%";
+// ---------- Bloco de notas: quem leva o quê ----------
+const CHAVE_NOTAS = "notas-festa-rosalia-v1";
+const CHAVE_LISTA_ANTIGA = "lista-festa-rosalia-v1";
+const API_NOTAS = "api/notas";
+const notas = document.getElementById("notas");
+let notasNoServidor = false;
+let notasPendente = null;
 
-  desenharPessoas();
-  const visiveis = itens.filter(i =>
-    filtro === "todos" ? true :
-    filtro === "faltam" ? !i.ok :
-    filtro === "comprados" ? i.ok :
-    filtro === "sem" ? !quem(i) :
-    quem(i) === filtro.slice(7));
-
-  const cats = [...CATEGORIAS, ...new Set(itens.map(i => i.cat).filter(c => !CATEGORIAS.includes(c)))];
-  let html = "";
-  for (const cat of cats) {
-    const doCat = visiveis.filter(i => i.cat === cat);
-    if (!doCat.length) continue;
-    const feitos = itens.filter(i => i.cat === cat && i.ok).length;
-    const total = itens.filter(i => i.cat === cat).length;
-    html += `<section class="card"><h2>${esc(cat)} <small>${feitos}/${total}</small></h2><ul>`;
-    for (const i of doCat) {
-      html += `<li class="${i.ok ? "comprado" : ""}" data-id="${i.id}">
-        <input type="checkbox" ${i.ok ? "checked" : ""} aria-label="Comprado: ${esc(i.nome)}">
-        <span class="nome">${esc(i.nome)}<small>${esc(i.qtd)} ${esc(i.unid)}</small>
-          <input class="quem" list="listaPessoas" placeholder="🙋 Quem vai comprar?" value="${esc(quem(i))}" aria-label="Quem vai comprar ${esc(i.nome)}"></span>
-        <input class="preco" inputmode="decimal" placeholder="R$" value="${esc(i.preco)}" aria-label="Preço pago por ${esc(i.nome)}">
-        <button class="apagar" title="Remover" aria-label="Remover ${esc(i.nome)}">✕</button>
-      </li>`;
+function notasLocal() {
+  try {
+    const t = localStorage.getItem(CHAVE_NOTAS);
+    if (t !== null) return t;
+    // aproveita os nomes que já tinham sido escritos na lista de compras antiga
+    const antiga = JSON.parse(localStorage.getItem(CHAVE_LISTA_ANTIGA) || "[]");
+    const porPessoa = new Map();
+    for (const i of antiga) {
+      const q = (i.quem || "").trim();
+      if (q) porPessoa.set(q, [...(porPessoa.get(q) || []), i.nome]);
     }
-    html += `</ul></section>`;
-  }
-  if (!html) {
-    html = `<div class="card vazio">${filtro === "sem" ? "🎉 Todos os itens já têm alguém para comprar." :
-      filtro.startsWith("pessoa:") ? "Nenhum item para esta pessoa." :
-      filtro === "comprados" ? "Nada comprado ainda." :
-      filtro === "faltam" ? "🎉 Tudo comprado! A festa está garantida." : "Lista vazia. Adicione itens acima."}</div>`;
-  }
-  document.getElementById("lista").innerHTML = html;
+    return [...porPessoa].map(([q, coisas]) => `${q} – ${coisas.join(", ")}`).join("\n");
+  } catch (e) { return ""; }
 }
 
-function quem(i) { return (i.quem || "").trim(); }
+function statusNotas(txt) { document.getElementById("notasStatus").textContent = txt; }
 
-function nomesPessoas() {
-  const mapa = new Map();
-  for (const i of itens) {
-    const n = quem(i);
-    if (!n) continue;
-    const p = mapa.get(n) || { total: 0, ok: 0 };
-    p.total++; if (i.ok) p.ok++;
-    mapa.set(n, p);
-  }
-  return mapa;
+function atualizarDicaNotas() {
+  document.getElementById("notasDica").textContent = notasNoServidor
+    ? "☁️ Salvo no servidor: quem entrar com a senha da organização vê as mesmas anotações."
+    : "📱 Salvo só neste aparelho. Para dividir as anotações com a organização, entre com a senha na aba Convidados.";
+  document.getElementById("notasImpressao").textContent = notas.value;
 }
 
-function desenharPessoas() {
-  const mapa = nomesPessoas();
-  const sem = itens.filter(i => !quem(i)).length;
-  const nomes = [...mapa.keys()].sort((a, b) => a.localeCompare(b, "pt-BR"));
-  let html = nomes.map(n => {
-    const p = mapa.get(n), f = "pessoa:" + n;
-    return `<button data-pessoa="${esc(f)}" aria-pressed="${filtro === f}">${esc(n)} · ${p.ok}/${p.total}</button>`;
-  }).join("");
-  if (sem) html += `<button class="sem" data-pessoa="sem" aria-pressed="${filtro === "sem"}">⚠️ Sem ninguém · ${sem}</button>`;
-  document.getElementById("pessoas").innerHTML = html ||
-    `<span class="dica">Escreva o nome de quem vai comprar em cada item.</span>`;
-  // sugestões para o campo: quem já tem item + convidados
-  const sugest = new Set(nomes);
-  try { (JSON.parse(localStorage.getItem("convidados-festa-rosalia-v1")) || []).forEach(c => sugest.add(c.nome)); } catch (e) {}
-  document.getElementById("listaPessoas").innerHTML =
-    [...sugest].sort((a, b) => a.localeCompare(b, "pt-BR")).map(n => `<option value="${esc(n)}">`).join("");
-}
-
-function setFiltro(f) {
-  filtro = f;
-  document.querySelectorAll("[data-filtro]").forEach(x => x.setAttribute("aria-pressed", x.dataset.filtro === f));
-  desenhar();
-}
-
-function textoLista() {
-  let t = "🎂 *Lista de compras — Aniversário da Dona Rosália*\n";
-  for (const cat of CATEGORIAS.concat(itens.map(i => i.cat))) {
-    const doCat = itens.filter(i => i.cat === cat);
-    if (!doCat.length || t.includes(`\n*${cat}*`)) continue;
-    t += `\n*${cat}*\n`;
-    for (const i of doCat) t += `${i.ok ? "✅" : "⬜"} ${i.nome} — ${i.qtd} ${i.unid}${quem(i) ? ` (🙋 ${quem(i)})` : ""}\n`;
-  }
-  const mapa = nomesPessoas();
-  if (mapa.size) {
-    t += `\n*🙋 Quem compra o quê*\n`;
-    for (const n of [...mapa.keys()].sort((a, b) => a.localeCompare(b, "pt-BR"))) {
-      const seus = itens.filter(i => quem(i) === n).map(i => `${i.ok ? "✅ " : ""}${i.nome}`);
-      t += `• *${n}*: ${seus.join(", ")}\n`;
-    }
-  }
-  const semNinguem = itens.filter(i => !quem(i) && !i.ok).length;
-  if (semNinguem) t += `\n⚠️ ${semNinguem} itens ainda sem ninguém para comprar.`;
-  const faltam = itens.filter(i => !i.ok).length;
-  t += `\nFaltam ${faltam} de ${itens.length} itens.`;
-  return t;
-}
-
-// Categorias no formulário
-const sel = document.getElementById("nCat");
-sel.innerHTML = CATEGORIAS.map(c => `<option>${c}</option>`).join("");
-
-document.getElementById("formNovo").addEventListener("submit", e => {
-  e.preventDefault();
-  const nome = document.getElementById("nNome").value.trim();
-  if (!nome) return;
-  itens.push({
-    id: novoId(),
-    nome,
-    qtd: document.getElementById("nQtd").value.trim() || "1",
-    unid: document.getElementById("nUnid").value.trim(),
-    quem: document.getElementById("nQuem").value.trim(),
-    cat: sel.value,
-    preco: "",
-    ok: false,
+async function apiNotas(metodo, corpo) {
+  const r = await fetch(API_NOTAS, {
+    method: metodo, cache: "no-store",
+    headers: { "Content-Type": "application/json", "X-Chave": senha() },
+    body: corpo ? JSON.stringify(corpo) : undefined,
   });
-  salvar();
-  desenhar();
-  document.getElementById("nNome").value = "";
-  document.getElementById("nQtd").value = "1";
-  document.getElementById("nNome").focus();
-  toast("Item adicionado");
-});
+  if (!r.ok || !(r.headers.get("Content-Type") || "").includes("json")) throw new Error("servidor " + r.status);
+  return r.json();
+}
 
-const lista = document.getElementById("lista");
-lista.addEventListener("change", e => {
-  const li = e.target.closest("li");
-  if (!li) return;
-  const item = itens.find(i => i.id === li.dataset.id);
-  if (e.target.type === "checkbox") {
-    item.ok = e.target.checked;
-    salvar();
-    desenhar();
-  } else if (e.target.classList.contains("quem")) {
-    item.quem = e.target.value.trim();
-    salvar();
-    desenhar();
+async function carregarNotas() {
+  if (notasPendente || document.activeElement === notas) return; // não atrapalha quem está escrevendo
+  const local = notasLocal();
+  if (location.protocol === "file:" || !senha()) {
+    notasNoServidor = false;
+    if (notas.value !== local) notas.value = local;
+    return atualizarDicaNotas();
   }
-});
-lista.addEventListener("input", e => {
-  if (e.target.classList.contains("quem")) {
-    itens.find(i => i.id === e.target.closest("li").dataset.id).quem = e.target.value.trim();
-    salvar();
-    return;
+  try {
+    const d = await apiNotas("GET");
+    notasNoServidor = true;
+    if (!d.texto && local.trim()) await apiNotas("PUT", { texto: local }); // primeira vez: envia o que estava no aparelho
+    else if (notas.value !== (d.texto || "")) notas.value = d.texto || "";
+  } catch (e) {
+    notasNoServidor = false;
+    if (!notas.value) notas.value = local;
   }
-  if (!e.target.classList.contains("preco")) return;
-  const item = itens.find(i => i.id === e.target.closest("li").dataset.id);
-  item.preco = e.target.value;
-  salvar();
-  const gasto = itens.filter(i => i.ok).reduce((s, i) => s + numero(i.preco), 0);
-  document.getElementById("totValor").textContent = reais(gasto);
-});
-lista.addEventListener("click", e => {
-  if (!e.target.classList.contains("apagar")) return;
-  const id = e.target.closest("li").dataset.id;
-  const item = itens.find(i => i.id === id);
-  if (!confirm(`Remover "${item.nome}" da lista?`)) return;
-  itens = itens.filter(i => i.id !== id);
-  salvar();
-  desenhar();
-});
+  atualizarDicaNotas();
+}
 
-document.querySelectorAll("[data-filtro]").forEach(b => b.addEventListener("click", () => setFiltro(b.dataset.filtro)));
-document.getElementById("pessoas").addEventListener("click", e => {
-  const b = e.target.closest("[data-pessoa]");
-  if (b) setFiltro(filtro === b.dataset.pessoa ? "todos" : b.dataset.pessoa);
-});
+async function salvarNotas() {
+  notasPendente = null;
+  try { localStorage.setItem(CHAVE_NOTAS, notas.value); } catch (e) {}
+  if (notasNoServidor) {
+    try { await apiNotas("PUT", { texto: notas.value }); statusNotas("salvo ☁️"); }
+    catch (e) { statusNotas("sem conexão, salvo no aparelho"); }
+  } else statusNotas("salvo ✓");
+  atualizarDicaNotas();
+}
 
+notas.addEventListener("input", () => {
+  statusNotas("salvando…");
+  clearTimeout(notasPendente);
+  notasPendente = setTimeout(salvarNotas, 700);
+});
+notas.addEventListener("blur", () => { if (notasPendente) { clearTimeout(notasPendente); salvarNotas(); } });
+
+function textoNotas() {
+  return `📝 *Quem leva o quê — Aniversário da Dona Rosália*\n\n${notas.value.trim() || "(nada anotado ainda)"}`;
+}
 document.getElementById("btnWhats").addEventListener("click", () => {
-  window.open("https://wa.me/?text=" + encodeURIComponent(textoLista()), "_blank");
+  window.open("https://wa.me/?text=" + encodeURIComponent(textoNotas()), "_blank");
 });
 document.getElementById("btnCopiar").addEventListener("click", async () => {
-  try { await navigator.clipboard.writeText(textoLista()); toast("Lista copiada!"); }
+  try { await navigator.clipboard.writeText(textoNotas()); toast("Anotações copiadas!"); }
   catch (e) { toast("Não foi possível copiar"); }
 });
-document.getElementById("btnLimpar").addEventListener("click", () => {
-  if (!confirm("Desmarcar todos os itens comprados?")) return;
-  itens.forEach(i => { i.ok = false; });
-  salvar();
-  desenhar();
-});
-document.getElementById("btnReset").addEventListener("click", () => {
-  if (!confirm("Apagar tudo e voltar para a lista sugerida?")) return;
-  itens = listaInicial();
-  salvar();
-  desenhar();
-  toast("Lista recomeçada");
-});
+
+setInterval(() => {
+  if (notasNoServidor && !document.hidden && !document.getElementById("abaCompras").hidden) carregarNotas();
+}, 15000);
+
 
 // ---------- Lista de presença (sincronizada com o convite) ----------
 const CHAVE_CONV = "convidados-festa-rosalia-v1";
@@ -678,7 +491,7 @@ document.getElementById("formSenha").addEventListener("submit", async e => {
   try { localStorage.setItem(CHAVE_SENHA, document.getElementById("cSenha").value.trim()); } catch (er) {}
   await sincronizar();
   if (modo === "senha") toast("Senha incorreta");
-  else { document.getElementById("cSenha").value = ""; toast("Pronto! Lista conectada"); }
+  else { document.getElementById("cSenha").value = ""; toast("Pronto! Lista conectada"); carregarNotas(); }
 });
 
 document.getElementById("formConvidado").addEventListener("submit", async e => {
@@ -742,10 +555,10 @@ function mostrarAba(nome) {
   document.getElementById("tabConvidados").setAttribute("aria-selected", !compras);
   history.replaceState(null, "", compras ? location.pathname : "#convidados");
 }
-document.getElementById("tabCompras").addEventListener("click", () => mostrarAba("compras"));
+document.getElementById("tabCompras").addEventListener("click", () => { mostrarAba("compras"); carregarNotas(); });
 document.getElementById("tabConvidados").addEventListener("click", () => { mostrarAba("convidados"); sincronizar(); });
 
-desenhar();
+carregarNotas();
 sincronizar();
 mostrarAba(location.hash === "#convidados" ? "convidados" : "compras");
 

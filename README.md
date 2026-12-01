@@ -2,10 +2,10 @@
 
 Tudo fica na pasta [`lista-compras-rosalia/`](lista-compras-rosalia/):
 
-- `index.html`: app da organização, com a lista de **Compras** (com quem vai comprar cada item) e a lista de **Convidados** (presença).
+- `index.html`: app da organização, com o bloco de notas **Quem leva o quê** e a lista de **Convidados** (presença).
 - `convite.html`: convite para mandar aos convidados. Quando a pessoa toca em **Marcar presença**, ela aparece confirmada na lista de convidados.
 
-A lista de presença é guardada por um servidor pequeno ([`servidor/rosalia_api.py`](servidor/rosalia_api.py), só Python, sem dependências).
+A lista de presença e as anotações são guardadas por um servidor pequeno ([`servidor/rosalia_api.py`](servidor/rosalia_api.py), só Python, sem dependências).
 
 ## Instalar ou atualizar na VPS
 
