@@ -15,6 +15,7 @@
     --verde: #2f9e44;
   }
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
   body {
     margin: 0;
     font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -105,12 +106,18 @@
   .dica { font-size: .8rem; color: var(--cinza); margin: 6px 0 0; }
 
   #notas {
-    width: 100%; min-height: 320px; resize: vertical; font: inherit; font-size: 1.05rem; line-height: 1.6;
+    width: 100%; min-height: 180px; resize: vertical; font: inherit; font-size: 1.05rem; line-height: 1.6;
     padding: 12px; border: 1px solid var(--borda); border-radius: 12px;
     background: repeating-linear-gradient(#fff, #fff calc(1.6em - 1px), #fde2ec calc(1.6em - 1px), #fde2ec 1.6em);
     background-attachment: local; background-position: 0 12px;
   }
   #notas:focus { outline: 2px solid var(--rosa); outline-offset: 0; }
+  #levaOrg li { grid-template-columns: minmax(80px, 30%) 1fr auto; }
+  #levaOrg li b { color: var(--rosa); word-break: break-word; }
+  #levaOrg li input { padding: 6px 8px; }
+  #levaOrg li.vazio { display: block; }
+  .leva-form { display: grid; grid-template-columns: 1fr 1.4fr auto; gap: 8px; margin-top: 10px; }
+  @media (max-width: 480px) { .leva-form { grid-template-columns: 1fr 1fr; } .leva-form button { grid-column: 1 / -1; } }
   #notasImpressao { display: none; white-space: pre-wrap; font-size: 1.1rem; line-height: 1.6; }
 
   footer { text-align: center; color: var(--cinza); font-size: .85rem; padding: 10px; }
@@ -165,7 +172,7 @@
     #notasImpressao { display: block !important; }
     #abertura { display: none !important; }
     body { background: #fff; }
-    form.novo, form.convidado, .abas, .filtros, .acoes, .apagar, .dica, .convite-card, #cardSenha, #avisoLocal, footer { display: none !important; }
+    .leva-form, form.novo, form.convidado, .abas, .filtros, .acoes, .apagar, .dica, .convite-card, #cardSenha, #avisoLocal, footer { display: none !important; }
     .card { box-shadow: none; break-inside: avoid; }
   }
 </style>
@@ -187,25 +194,37 @@
 </header>
 
 <nav class="abas" role="tablist" aria-label="Seções">
-  <button role="tab" id="tabCompras" aria-controls="abaCompras" aria-selected="true">📝 Quem leva</button>
+  <button role="tab" id="tabCompras" aria-controls="abaCompras" aria-selected="true">🎁 Quem leva</button>
   <button role="tab" id="tabConvidados" aria-controls="abaConvidados" aria-selected="false">👥 Convidados</button>
 </nav>
 
 <main>
 <div id="abaCompras" role="tabpanel" aria-labelledby="tabCompras">
   <section class="card">
-    <h2>📝 Quem leva o quê <small id="notasStatus"></small></h2>
-    <p class="dica" style="margin:0 0 10px">Anote livremente o que cada pessoa vai levar. Tudo é salvo sozinho enquanto você escreve.</p>
-    <textarea id="notas" rows="16" spellcheck="true" aria-label="Anotações: quem leva o quê"
-      placeholder="Ex.:&#10;Tita – bolo e velas&#10;Ana – 50 brigadeiros&#10;Pedro – refrigerante e gelo&#10;Tia Cida – salgados"></textarea>
-    <div id="notasImpressao" aria-hidden="true"></div>
-    <p class="dica" id="notasDica"></p>
+    <h2>🎁 Quem leva o quê <small id="levaContagem"></small></h2>
+    <p class="dica" style="margin:0 0 10px">Cada convidado escreve o que vai levar direto no <b>convite</b> (o link é o mesmo da aba Convidados). Aqui aparece tudo e atualiza sozinho.</p>
+    <ul id="levaOrg"></ul>
+    <form class="leva-form" id="formLevaOrg">
+      <input id="loNome" placeholder="Nome" autocomplete="off" aria-label="Nome" required>
+      <input id="loLeva" placeholder="O que vai levar" autocomplete="off" aria-label="O que vai levar" required>
+      <button type="submit">Adicionar</button>
+    </form>
+    <p class="dica" id="levaDica"></p>
   </section>
 
   <section class="card acoes">
-    <button class="sec" id="btnWhats">📲 Enviar pelo WhatsApp</button>
+    <button class="sec" id="btnWhats">📲 Enviar lista pelo WhatsApp</button>
     <button class="sec" id="btnCopiar">📋 Copiar</button>
     <button class="sec" onclick="window.print()">🖨️ Imprimir</button>
+  </section>
+
+  <section class="card">
+    <h2>🗒️ Anotações da organização <small id="notasStatus"></small></h2>
+    <p class="dica" style="margin:0 0 10px">Bloco de notas só para quem organiza (os convidados não veem). Salva sozinho.</p>
+    <textarea id="notas" rows="8" spellcheck="true" aria-label="Anotações: quem leva o quê"
+      placeholder="Ex.: chegar às 13h para arrumar, pegar as cadeiras emprestadas…"></textarea>
+    <div id="notasImpressao" aria-hidden="true"></div>
+    <p class="dica" id="notasDica"></p>
   </section>
 </div>
 
@@ -360,19 +379,103 @@ notas.addEventListener("input", () => {
 });
 notas.addEventListener("blur", () => { if (notasPendente) { clearTimeout(notasPendente); salvarNotas(); } });
 
-function textoNotas() {
-  return `📝 *Quem leva o quê — Aniversário da Dona Rosália*\n\n${notas.value.trim() || "(nada anotado ainda)"}`;
+// ---------- Quem leva o quê (lista compartilhada com os convidados) ----------
+const API_LEVA = "api/leva";
+let leva = [];
+let levaOk = false;
+
+async function carregarLeva() {
+  if (location.protocol === "file:") { levaOk = false; return desenharLeva(); }
+  if (document.activeElement && document.activeElement.classList.contains("levaTxt")) return; // não atrapalha quem está editando
+  try {
+    const r = await fetch(API_LEVA, { cache: "no-store" });
+    if (!r.ok || !(r.headers.get("Content-Type") || "").includes("json")) throw new Error();
+    leva = await r.json();
+    levaOk = true;
+  } catch (e) { levaOk = false; }
+  desenharLeva();
+}
+
+function podeEditar() { return levaOk && !!senha() && modo !== "senha"; }
+
+function desenharLeva() {
+  const ul = document.getElementById("levaOrg");
+  const editar = podeEditar();
+  document.getElementById("formLevaOrg").hidden = !editar;
+  document.getElementById("levaContagem").textContent = leva.length ? `${leva.length} ${leva.length === 1 ? "pessoa" : "pessoas"}` : "";
+  document.getElementById("levaDica").textContent = !levaOk
+    ? "📴 Sem conexão com o servidor. A lista aparece quando o app estiver aberto pelo site."
+    : editar ? "Toque no texto de uma linha para corrigir." : "🔒 Para corrigir ou apagar linhas, entre com a senha da organização na aba Convidados.";
+  if (!leva.length) {
+    ul.innerHTML = `<li class="vazio">${levaOk ? "Ninguém escreveu ainda. Envie o convite! 💌" : ""}</li>`;
+    return;
+  }
+  ul.innerHTML = leva.map(x => `
+    <li data-id="${esc(x.id)}">
+      <b>${esc(x.nome)}</b>
+      ${editar ? `<input class="levaTxt" value="${esc(x.leva)}" maxlength="200" aria-label="O que ${esc(x.nome)} vai levar">` : `<span>${esc(x.leva)}</span>`}
+      ${editar ? `<button class="apagar" title="Remover" aria-label="Remover ${esc(x.nome)}">✕</button>` : "<span></span>"}
+    </li>`).join("");
+}
+
+async function apiLeva(metodo, caminho, corpo) {
+  const r = await fetch(API_LEVA + caminho, {
+    method: metodo, cache: "no-store",
+    headers: { "Content-Type": "application/json", "X-Chave": senha() },
+    body: corpo ? JSON.stringify(corpo) : undefined,
+  });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.erro || "erro");
+  return d;
+}
+
+document.getElementById("levaOrg").addEventListener("change", async e => {
+  if (!e.target.classList.contains("levaTxt")) return;
+  const li = e.target.closest("li"), x = leva.find(y => y.id === li.dataset.id);
+  const novo = e.target.value.trim();
+  if (!novo) { e.target.value = x.leva; return toast("Para tirar a linha, use o ✕"); }
+  try { await apiLeva("POST", "", { id: x.id, nome: x.nome, leva: novo }); toast("Salvo"); }
+  catch (er) { toast("Não foi possível salvar"); }
+  e.target.blur();
+  carregarLeva();
+});
+document.getElementById("levaOrg").addEventListener("click", async e => {
+  if (!e.target.classList.contains("apagar")) return;
+  const x = leva.find(y => y.id === e.target.closest("li").dataset.id);
+  if (!confirm(`Tirar "${x.nome}" da lista de quem leva o quê?`)) return;
+  try { await apiLeva("DELETE", "/" + encodeURIComponent(x.id)); } catch (er) { toast("Não foi possível remover"); }
+  carregarLeva();
+});
+document.getElementById("formLevaOrg").addEventListener("submit", async e => {
+  e.preventDefault();
+  const nome = document.getElementById("loNome").value.trim(), txt = document.getElementById("loLeva").value.trim();
+  if (!nome || !txt) return;
+  try {
+    await apiLeva("POST", "", { nome, leva: txt });
+    document.getElementById("loNome").value = ""; document.getElementById("loLeva").value = "";
+    document.getElementById("loNome").focus();
+    toast("Adicionado");
+  } catch (er) { toast(er.message === "erro" ? "Não foi possível salvar" : er.message); }
+  carregarLeva();
+});
+
+function textoLeva() {
+  let t = "🎁 *Quem leva o quê — Aniversário da Dona Rosália*\n\n";
+  t += leva.length ? leva.map(x => `• *${x.nome}* – ${x.leva}`).join("\n") : "(ninguém escreveu ainda)";
+  return t + `\n\nPara escrever o que você vai levar: ${linkConvite()}`;
 }
 document.getElementById("btnWhats").addEventListener("click", () => {
-  window.open("https://wa.me/?text=" + encodeURIComponent(textoNotas()), "_blank");
+  window.open("https://wa.me/?text=" + encodeURIComponent(textoLeva()), "_blank");
 });
 document.getElementById("btnCopiar").addEventListener("click", async () => {
-  try { await navigator.clipboard.writeText(textoNotas()); toast("Anotações copiadas!"); }
+  try { await navigator.clipboard.writeText(textoLeva()); toast("Lista copiada!"); }
   catch (e) { toast("Não foi possível copiar"); }
 });
 
 setInterval(() => {
-  if (notasNoServidor && !document.hidden && !document.getElementById("abaCompras").hidden) carregarNotas();
+  if (document.hidden || document.getElementById("abaCompras").hidden) return;
+  carregarLeva();
+  if (notasNoServidor) carregarNotas();
 }, 15000);
 
 
@@ -491,7 +594,7 @@ document.getElementById("formSenha").addEventListener("submit", async e => {
   try { localStorage.setItem(CHAVE_SENHA, document.getElementById("cSenha").value.trim()); } catch (er) {}
   await sincronizar();
   if (modo === "senha") toast("Senha incorreta");
-  else { document.getElementById("cSenha").value = ""; toast("Pronto! Lista conectada"); carregarNotas(); }
+  else { document.getElementById("cSenha").value = ""; toast("Pronto! Lista conectada"); carregarNotas(); desenharLeva(); }
 });
 
 document.getElementById("formConvidado").addEventListener("submit", async e => {
@@ -555,11 +658,12 @@ function mostrarAba(nome) {
   document.getElementById("tabConvidados").setAttribute("aria-selected", !compras);
   history.replaceState(null, "", compras ? location.pathname : "#convidados");
 }
-document.getElementById("tabCompras").addEventListener("click", () => { mostrarAba("compras"); carregarNotas(); });
+document.getElementById("tabCompras").addEventListener("click", () => { mostrarAba("compras"); carregarNotas(); carregarLeva(); });
 document.getElementById("tabConvidados").addEventListener("click", () => { mostrarAba("convidados"); sincronizar(); });
 
 carregarNotas();
-sincronizar();
+carregarLeva();
+sincronizar().then(desenharLeva);
 mostrarAba(location.hash === "#convidados" ? "convidados" : "compras");
 
 // ---------- Tela de abertura ----------

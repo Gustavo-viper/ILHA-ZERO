@@ -10,8 +10,13 @@ Rotas (todas sob /api/):
   PATCH  /api/convidados/<id>     organização: {"presente": true|false}
   DELETE /api/convidados/<id>     organização: remove
   GET    /api/notas               organização: {"texto": "...", "quando": "..."}
-  PUT    /api/notas               organização: {"texto": "..."} bloco de notas "quem leva o quê"
+  PUT    /api/notas               organização: {"texto": "..."} anotações da organização
+  GET    /api/leva                público: lista "quem leva o quê" [{id, nome, leva}]
+  POST   /api/leva                público: {"nome", "leva", "token"?} cria/atualiza a própria linha
+                                  (com X-Chave a organização edita qualquer linha)
+  DELETE /api/leva/<id>           organização: remove uma linha
 """
+import hashlib
 import hmac
 import json
 import os
@@ -28,9 +33,12 @@ PASTA = os.environ.get("STATE_DIRECTORY") or os.environ.get("ROSALIA_DADOS", "./
 ARQ_DADOS = os.path.join(PASTA, "convidados.json")
 ARQ_CHAVE = os.path.join(PASTA, "chave")
 ARQ_NOTAS = os.path.join(PASTA, "notas.json")
+ARQ_LEVA = os.path.join(PASTA, "leva.json")
 MAX_CORPO = 2048
 MAX_CORPO_NOTAS = 64 * 1024
 MAX_NOTAS = 20000
+MAX_LEVA = 200
+MAX_LINHAS_LEVA = 500
 MAX_NOME = 60
 MAX_CONVIDADOS = 1000
 LIMITE_POR_MINUTO = 20
@@ -54,9 +62,9 @@ def ler_chave():
         return f.read().strip()
 
 
-def carregar():
+def carregar(arquivo=ARQ_DADOS):
     try:
-        with open(ARQ_DADOS) as f:
+        with open(arquivo) as f:
             dados = json.load(f)
         return dados if isinstance(dados, list) else []
     except (FileNotFoundError, ValueError):
@@ -84,6 +92,22 @@ def limpar_nome(nome):
         return ""
     nome = "".join(c for c in nome if unicodedata.category(c)[0] != "C")
     return re.sub(r"\s+", " ", nome).strip()[:MAX_NOME]
+
+
+def limpar_texto(txt, limite):
+    if not isinstance(txt, str):
+        return ""
+    txt = "".join(c for c in txt if unicodedata.category(c)[0] != "C")
+    return re.sub(r"\s+", " ", txt).strip()[:limite]
+
+
+def hash_token(token):
+    return hashlib.sha256(str(token).encode()).hexdigest()
+
+
+def leva_publico(lista):
+    return sorted(({"id": x["id"], "nome": x["nome"], "leva": x["leva"]} for x in lista),
+                  key=lambda x: chave_nome(x["nome"]))
 
 
 def chave_nome(nome):
@@ -163,6 +187,9 @@ class Api(BaseHTTPRequestHandler):
 
     # ---------- métodos ----------
     def do_GET(self):
+        if self.rota() == ["api", "leva"]:
+            with trava:
+                return self.responder(200, leva_publico(carregar(ARQ_LEVA)))
         if self.rota() == ["api", "notas"]:
             if not self.autorizado():
                 return self.responder(401, {"erro": "senha incorreta"})
@@ -175,8 +202,61 @@ class Api(BaseHTTPRequestHandler):
         with trava:
             self.responder(200, carregar())
 
+    def salvar_leva(self):
+        org = self.autorizado()
+        if not org and self.limitado():
+            return self.responder(429, {"erro": "muitas tentativas, espere um minuto"})
+        dados = self.corpo()
+        if dados is None:
+            return self.responder(400, {"erro": "dados inválidos"})
+        nome = limpar_nome(dados.get("nome"))
+        leva = limpar_texto(dados.get("leva"), MAX_LEVA)
+        if len(nome) < 2:
+            return self.responder(400, {"erro": "escreva seu nome"})
+        token = dados.get("token") if isinstance(dados.get("token"), str) else ""
+        with trava:
+            lista = carregar(ARQ_LEVA)
+            alvo = None
+            if org and dados.get("id"):
+                alvo = next((x for x in lista if x["id"] == dados["id"]), None)
+            if alvo is None:
+                alvo = next((x for x in lista if chave_nome(x["nome"]) == chave_nome(nome)), None)
+            novo_token = None
+            if alvo is not None:
+                dono = alvo.get("token")
+                if not org and dono and not (token and hmac.compare_digest(dono, hash_token(token))):
+                    return self.responder(409, {"erro": "esse nome já está na lista. Se for você, peça para a organização alterar"})
+                if not org and not dono:
+                    novo_token = secrets.token_urlsafe(16)
+                    alvo["token"] = hash_token(novo_token)
+                if not leva:
+                    lista.remove(alvo)
+                    salvar(lista, ARQ_LEVA)
+                    return self.responder(200, {"ok": True, "removido": True})
+                alvo["leva"] = leva
+                if org:
+                    alvo["nome"] = nome
+                alvo["quando"] = agora()
+            else:
+                if not leva:
+                    return self.responder(400, {"erro": "escreva o que vai levar"})
+                if len(lista) >= MAX_LINHAS_LEVA:
+                    return self.responder(507, {"erro": "lista cheia"})
+                alvo = {"id": secrets.token_hex(6), "nome": nome, "leva": leva, "token": None, "quando": agora()}
+                if not org:
+                    novo_token = secrets.token_urlsafe(16)
+                    alvo["token"] = hash_token(novo_token)
+                lista.append(alvo)
+            salvar(lista, ARQ_LEVA)
+        resp = {"ok": True, "id": alvo["id"], "nome": alvo["nome"], "leva": alvo["leva"]}
+        if novo_token:
+            resp["token"] = novo_token
+        return self.responder(200, resp)
+
     def do_POST(self):
         r = self.rota()
+        if r == ["api", "leva"]:
+            return self.salvar_leva()
         if r == ["api", "confirmar"]:
             if self.limitado():
                 return self.responder(429, {"erro": "muitas tentativas, espere um minuto"})
@@ -244,6 +324,17 @@ class Api(BaseHTTPRequestHandler):
         self.alterar(False)
 
     def do_DELETE(self):
+        r = self.rota()
+        if len(r) == 3 and r[:2] == ["api", "leva"]:
+            if not self.autorizado():
+                return self.responder(401, {"erro": "senha incorreta"})
+            with trava:
+                lista = carregar(ARQ_LEVA)
+                novo = [x for x in lista if x["id"] != r[2]]
+                if len(novo) == len(lista):
+                    return self.responder(404, {"erro": "não encontrado"})
+                salvar(novo, ARQ_LEVA)
+            return self.responder(200, {"ok": True})
         self.alterar(True)
 
 

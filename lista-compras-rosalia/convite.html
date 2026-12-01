@@ -64,6 +64,16 @@
   }
   .confirmado h3 { margin: 0; font-size: 1.6rem; color: var(--verde); }
   .confirmado p { margin: 6px 0 0; color: #444; }
+  .leva { margin-top: 22px; padding-top: 18px; border-top: 2px dashed var(--borda); text-align: left; }
+  .leva h3 { margin: 0 0 4px; text-align: center; color: var(--rosa); font-size: 1.3rem; }
+  .leva .sub { margin: 0 0 12px; text-align: center; color: var(--cinza); font-size: .92rem; }
+  .leva ul { list-style: none; margin: 0 0 14px; padding: 0; }
+  .leva li { padding: 8px 10px; border-radius: 10px; background: var(--rosa-claro); margin-bottom: 6px; line-height: 1.35; word-break: break-word; }
+  .leva li b { color: var(--rosa); }
+  .leva li.meu { background: #ebfbee; outline: 1px solid #b2f2bb; }
+  .leva li.vazio { background: none; text-align: center; color: var(--cinza); }
+  .leva button { font-size: 1.05rem; padding: 13px; }
+  .leva .ok-msg { color: var(--verde); font-size: .9rem; min-height: 1.2em; margin: 8px 0 0; text-align: center; }
   .confete { position: fixed; top: -30px; font-size: 22px; pointer-events: none; animation: cair linear forwards; z-index: 0; }
   @keyframes entrar { from { transform: translateY(20px) scale(.95); opacity: 0; } to { transform: none; opacity: 1; } }
   @keyframes pulo { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
@@ -103,6 +113,21 @@
     <p id="txtConfirmado">Te esperamos às 15h. 🎉</p>
     <button class="link" id="outro" type="button">Confirmar outra pessoa</button>
   </div>
+
+  <section class="leva" aria-labelledby="levaTitulo">
+    <h3 id="levaTitulo">🎁 Quem leva o quê</h3>
+    <p class="sub">Escreva o que você vai levar, assim ninguém leva repetido.</p>
+    <ul id="levaLista"><li class="vazio">Carregando…</li></ul>
+    <form id="formLeva">
+      <label for="levaNome">Seu nome</label>
+      <input id="levaNome" placeholder="Ex.: Tia Cida" autocomplete="name" maxlength="60" required>
+      <label for="levaTxt">O que você vai levar?</label>
+      <input id="levaTxt" placeholder="Ex.: 2 refrigerantes e gelo" maxlength="200" autocomplete="off">
+      <button type="submit" id="levaBtn">🎁 Salvar na lista</button>
+      <p class="erro" id="levaErro" role="alert"></p>
+      <p class="ok-msg" id="levaOk" role="status"></p>
+    </form>
+  </section>
 </main>
 
 <script>
@@ -155,6 +180,7 @@ async function confirmar(nome) {
     const d = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(d.erro || "erro");
     try { localStorage.setItem(CHAVE, d.nome || nome); } catch (e) {}
+    if (!levaNome.value.trim()) { levaNome.value = d.nome || nome; atualizarBotaoLeva(); }
     mostrarConfirmado(d.nome || nome, true);
   } catch (e) {
     erro.textContent = e.message && e.message !== "erro" && e.message !== "Failed to fetch"
@@ -180,6 +206,95 @@ document.getElementById("outro").addEventListener("click", () => {
   nomeInput.focus();
 });
 
+// ---------- Quem leva o quê (cada convidado escreve a própria linha) ----------
+const API_LEVA = "api/leva";
+const CHAVE_TOKENS = "convite-rosalia-leva-tokens";
+const levaNome = document.getElementById("levaNome");
+const levaTxt = document.getElementById("levaTxt");
+const levaBtn = document.getElementById("levaBtn");
+let levaLista = [];
+
+function normal(s) { return (s || "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim().replace(/\s+/g, " "); }
+function tokens() { try { return JSON.parse(localStorage.getItem(CHAVE_TOKENS)) || {}; } catch (e) { return {}; } }
+function guardarToken(nome, t) {
+  const m = tokens(); m[normal(nome)] = t;
+  try { localStorage.setItem(CHAVE_TOKENS, JSON.stringify(m)); } catch (e) {}
+}
+function meus() { return new Set(Object.keys(tokens())); }
+
+function desenharLeva() {
+  const ul = document.getElementById("levaLista");
+  ul.textContent = "";
+  if (!levaLista.length) {
+    ul.innerHTML = `<li class="vazio">Ninguém escreveu ainda. Seja o primeiro! 😊</li>`;
+  }
+  const mine = meus();
+  for (const x of levaLista) {
+    const li = document.createElement("li");
+    if (mine.has(normal(x.nome))) li.className = "meu";
+    const b = document.createElement("b");
+    b.textContent = x.nome;
+    li.append(b, " – " + x.leva);
+    ul.appendChild(li);
+  }
+  atualizarBotaoLeva();
+}
+
+function minhaLinha() {
+  const n = normal(levaNome.value);
+  return n ? levaLista.find(x => normal(x.nome) === n) : null;
+}
+function atualizarBotaoLeva() {
+  const linha = minhaLinha();
+  const minha = linha && meus().has(normal(linha.nome));
+  levaBtn.textContent = minha ? "✏️ Atualizar o que vou levar" : "🎁 Salvar na lista";
+  if (minha && !levaTxt.value && document.activeElement !== levaTxt) levaTxt.value = linha.leva;
+}
+
+async function carregarLeva() {
+  try {
+    const r = await fetch(API_LEVA, { cache: "no-store" });
+    if (!r.ok) throw new Error();
+    levaLista = await r.json();
+    desenharLeva();
+  } catch (e) {
+    document.getElementById("levaLista").innerHTML = `<li class="vazio">Não foi possível carregar a lista agora.</li>`;
+  }
+}
+
+document.getElementById("formLeva").addEventListener("submit", async e => {
+  e.preventDefault();
+  const erroL = document.getElementById("levaErro"), okL = document.getElementById("levaOk");
+  erroL.textContent = ""; okL.textContent = "";
+  const nome = levaNome.value.trim(), leva = levaTxt.value.trim();
+  if (nome.length < 2) { erroL.textContent = "Escreva seu nome."; return levaNome.focus(); }
+  const linha = minhaLinha();
+  if (!leva && !linha) { erroL.textContent = "Escreva o que você vai levar."; return levaTxt.focus(); }
+  levaBtn.disabled = true;
+  try {
+    const r = await fetch(API_LEVA, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ nome, leva, token: tokens()[normal(nome)] || "" }),
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.erro || "erro");
+    if (d.token) guardarToken(d.nome || nome, d.token);
+    okL.textContent = d.removido ? "Seu item foi tirado da lista." : "Anotado! Obrigado 💖";
+    if (d.removido) levaTxt.value = "";
+    await carregarLeva();
+  } catch (er) {
+    erroL.textContent = er.message && er.message !== "erro" && er.message !== "Failed to fetch"
+      ? "Não deu certo: " + er.message + "." : "Não foi possível salvar agora. Tente de novo.";
+  } finally {
+    levaBtn.disabled = false;
+    atualizarBotaoLeva();
+  }
+});
+levaNome.addEventListener("input", () => { levaTxt.value = ""; atualizarBotaoLeva(); });
+
+carregarLeva();
+setInterval(() => { if (!document.hidden) carregarLeva(); }, 20000);
+
 // Link personalizado: convite.html?nome=Tia%20Cida já vem com o nome preenchido
 const doLink = new URLSearchParams(location.search).get("nome");
 if (doLink) nomeInput.value = doLink.slice(0, 60);
@@ -189,6 +304,7 @@ try { jaConfirmado = localStorage.getItem(CHAVE); } catch (e) {}
 if (jaConfirmado && (!doLink || doLink.trim().toLowerCase() === jaConfirmado.toLowerCase())) {
   mostrarConfirmado(jaConfirmado, false);
 }
+levaNome.value = doLink ? doLink.slice(0, 60) : (jaConfirmado || "");
 </script>
 </body>
 </html>
